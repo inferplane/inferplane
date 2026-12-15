@@ -77,9 +77,12 @@ func (w *Writer) writeBatch(items []queuedRecord) {
 	}
 	flushedAll := true
 	for _, sink := range w.sinks {
-		var failed bool
+		failed := 0
 		if batch, ok := sink.(BatchSink); ok {
-			failed = batch.WriteBatch(lines) != nil
+			// BatchSink cannot identify which records were accepted.
+			if batch.WriteBatch(lines) != nil {
+				failed = len(lines)
+			}
 		} else {
 			for i, line := range lines {
 				var err error
@@ -88,14 +91,18 @@ func (w *Writer) writeBatch(items []queuedRecord) {
 				} else {
 					err = sink.Write(line)
 				}
-				failed = failed || err != nil
+				if err != nil {
+					failed++
+				}
 			}
 		}
-		if failed && sink.Required() {
+		if failed > 0 && sink.Required() {
 			flushedAll = false
-			writeFailuresTotal.Add(1)
+			writeFailuresTotal.Add(int64(failed))
 			bufferedRecords.Add(int64(len(lines)))
-			w.metrics.IncAuditFailure(sink.Name())
+			for range failed {
+				w.metrics.IncAuditFailure(sink.Name())
+			}
 		}
 	}
 	// Only this complete group may be reclaimed. Older ambiguous fan-out

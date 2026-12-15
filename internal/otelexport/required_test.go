@@ -9,12 +9,40 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/inferplane/inferplane/internal/audit"
 	collogspb "go.opentelemetry.io/proto/otlp/collector/logs/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/proto"
 )
+
+type deadlineProbe struct{ deadlines []time.Time }
+
+func (p *deadlineProbe) export(ctx context.Context, _ *collogspb.ExportLogsServiceRequest) error {
+	deadline, _ := ctx.Deadline()
+	p.deadlines = append(p.deadlines, deadline)
+	return nil
+}
+
+func (*deadlineProbe) close() {}
+
+func TestRequiredBatchSharesOneDeadline(t *testing.T) {
+	set, err := New("test", []Exporter{{Name: "archive", Endpoint: "127.0.0.1:1", Insecure: true, Signals: []string{SignalAudit}}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer set.Shutdown(context.Background())
+	probe := &deadlineProbe{}
+	sink := requiredSink{set: set, name: "archive", client: probe}
+	line := make([]byte, maxBatchBytes/2)
+	if err := sink.WriteBatch([][]byte{line, line}); err != nil {
+		t.Fatal(err)
+	}
+	if len(probe.deadlines) != 2 || probe.deadlines[0].IsZero() || !probe.deadlines[0].Equal(probe.deadlines[1]) {
+		t.Fatalf("expected two exports with one deadline, got %v", probe.deadlines)
+	}
+}
 
 type partialGRPC struct {
 	collogspb.UnimplementedLogsServiceServer

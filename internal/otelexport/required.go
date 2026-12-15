@@ -39,8 +39,11 @@ func (s *requiredSink) WriteBatch(lines [][]byte) error {
 	if !s.set.allowed(s.set.current(), s.name, SignalAudit) {
 		return errors.New("required audit exporter is paused or narrowed")
 	}
-	// Bound transport batches separately from the writer's group commit. A
-	// failure in any sub-batch retains the entire original group.
+	// The writer drains independently of request cancellation. Share one
+	// deadline across the group so splitting it cannot extend shutdown by
+	// another timeout per export. Any failure retains the entire WAL group.
+	ctx, cancel := context.WithTimeout(context.Background(), exportTimeout)
+	defer cancel()
 	for len(lines) > 0 {
 		n, size := 0, 0
 		var records []*logspb.LogRecord
@@ -60,9 +63,7 @@ func (s *requiredSink) WriteBatch(lines [][]byte) error {
 			Resource:  &resourcepb.Resource{Attributes: []*commonpb.KeyValue{stringAttr("service.name", s.set.serviceName)}},
 			ScopeLogs: []*logspb.ScopeLogs{{Scope: &commonpb.InstrumentationScope{Name: scopeName}, LogRecords: records}},
 		}}}
-		ctx, cancel := context.WithTimeout(context.Background(), exportTimeout)
 		err := s.client.export(ctx, req)
-		cancel()
 		if err != nil {
 			s.set.st.failed(s.name, SignalAudit, err.Error())
 			return err

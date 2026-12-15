@@ -63,6 +63,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		// Refuse changes during a known audit outage. The state file and WAL
+		// commit separately, so the event after Set is best-effort: a failure
+		// after this check can leave a persisted change without an audit record.
 		if ready, _ := h.aud.Ready(); !ready {
 			http.Error(w, `{"error":"audit unavailable"}`, 503)
 			return

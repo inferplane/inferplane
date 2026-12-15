@@ -34,7 +34,10 @@ privacy, raw forwarding bytes, exact accounting and audit evidence.
   from the local observability ceiling. It sends all canonical audit records,
   independently of subject-based best-effort copies. Only complete HTTP/protobuf
   or gRPC acknowledgement permits reclamation. Partial acceptance, malformed
-  responses, pause/narrowing and transport errors retain the WAL. No automatic
+  responses, pause/narrowing and transport errors retain the WAL. The writer
+  drains independently of request cancellation. All exports for one group to
+  one required destination share a ten-second deadline. If a later export fails,
+  reconcile the whole group against collector evidence before replay. No automatic
   transport retries are added. Successful groups truncate and sync the WAL only
   when no earlier undelivered history remains. Existing files and issuance
   archives are never erased by enabling this mode. Collector acceptance transfers

@@ -5,7 +5,54 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/inferplane/inferplane/internal/metrics"
 )
+
+type failedBatchSink struct{ flakySink }
+
+func (*failedBatchSink) WriteBatch([][]byte) error { return errTestFail }
+
+func TestRequiredSinkFailureCountsRecords(t *testing.T) {
+	for name, tc := range map[string]struct {
+		sink Sink
+		want int64
+	}{
+		"ambiguous batch":           {&failedBatchSink{}, 3},
+		"partial individual writes": {&flakySink{failFirst: 2}, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w, err := NewWriter("test", filepath.Join(t.TempDir(), "wal"), []Sink{tc.sink})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer w.Close()
+			m := metrics.New()
+			w.SetMetrics(m)
+			before := WriteFailuresTotal()
+			w.writeBatch(make([]queuedRecord, 3))
+			if got := WriteFailuresTotal() - before; got != tc.want {
+				t.Fatalf("failed writes = %d, want %d", got, tc.want)
+			}
+			if w.pending != 3 {
+				t.Fatalf("retained records = %d, want 3", w.pending)
+			}
+			families, err := m.Registry().Gather()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, family := range families {
+				if family.GetName() == "inferplane_audit_write_failures_total" {
+					if got := family.Metric[0].Counter.GetValue(); got != float64(tc.want) {
+						t.Fatalf("failure metric = %v, want %d", got, tc.want)
+					}
+					return
+				}
+			}
+			t.Fatal("missing failure metric")
+		})
+	}
+}
 
 type batchProbe struct {
 	started chan struct{}

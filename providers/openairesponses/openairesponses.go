@@ -41,9 +41,6 @@ func factory(cfg providers.Config) (providers.Provider, error) {
 		base += "/v1/responses"
 	}
 	client := providers.NewHTTPClient(cfg.HTTPClient)
-	// A configured upstream cannot redirect a credential-bearing request to
-	// another destination. The caller's transport/timeout remain intact.
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &provider{endpoint: base, apiKey: cfg.APIKey, client: client}, nil
 }
 
