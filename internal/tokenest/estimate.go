@@ -29,7 +29,7 @@ const minOpaque = 256
 // provider's opaque reasoning state counts far less upstream than its
 // ciphertext length suggests (estimate_test.go records the calibration). It is
 // a discount, so it applies only to a Responses body, to a string that is the
-// key's own value, and to that alphabet; any other string costs as usual.
+// key's own value, and to opaque strings of at least minOpaque bytes.
 const encryptedBytesPerToken = 32
 
 // Estimate returns the estimated input tokens of raw, a complete request body
@@ -92,7 +92,7 @@ func scan(raw []byte, responses bool) (cost int64, opaque, ok bool) {
 			if key {
 				lastKey = raw[i+1 : end]
 				cost += 100 + decodedCost(lastKey)
-			} else if responses && direct && string(lastKey) == "encrypted_content" && ciphertextAlphabet(raw[i+1:end]) {
+			} else if responses && direct && string(lastKey) == "encrypted_content" && opaqueCiphertext(raw[i+1:end]) {
 				cost += 100 * ceilDiv(end-i-1, encryptedBytesPerToken)
 			} else {
 				charged, isOpaque := valueCost(raw[i : end+1])
@@ -173,9 +173,12 @@ func opaqueBase64(content []byte) bool {
 	return base64Alphabet(content)
 }
 
-// ciphertextAlphabet reports whether b is standard or URL-safe base64, with the
+// opaqueCiphertext accepts long strings in the standard or URL-safe base64 alphabet, with the
 // dots of a JWS and the underscore of Mantle's "rsn_" prefix allowed.
-func ciphertextAlphabet(b []byte) bool {
+func opaqueCiphertext(b []byte) bool {
+	if len(b) < minOpaque {
+		return false
+	}
 	for i := 0; i < len(b); i++ {
 		c := b[i]
 		switch {

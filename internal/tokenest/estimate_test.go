@@ -268,9 +268,10 @@ func TestEstimateChargesEncryptedReasoningAtItsCalibratedRate(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			body := `{"model":"m","input":[{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"` + blob + `"}]}`
 			got := Estimate("responses", []byte(body))
-			want := int64(len(blob) / encryptedBytesPerToken)
-			if got < want || got > want+40 {
-				t.Fatalf("encrypted reasoning = %d tokens, want about %d (%d bytes per token)", got, want, encryptedBytesPerToken)
+			overhead := Estimate("responses", []byte(strings.Replace(body, blob, "", 1)))
+			want := overhead + int64((len(blob)+31)/32)
+			if got != want {
+				t.Fatalf("encrypted reasoning = %d tokens, want %d including %d overhead", got, want, overhead)
 			}
 		})
 	}
@@ -284,6 +285,7 @@ func TestEstimateLimitsTheEncryptedRateToResponsesCiphertext(t *testing.T) {
 	jws := "rsn_" + strings.Repeat("eyJhbGciOiJFUzI1NiIs", 400) + "." + strings.Repeat("Q0FRUy9BVUtFZ2dVRUFF-_", 400)
 	prose := strings.Repeat("the quick brown fox jumps over it. ", 400)
 	for name, tc := range map[string]struct{ protocol, body string }{
+		"short identifier":     {"responses", `{"input":[{"type":"reasoning","encrypted_content":"` + strings.Repeat("a", 255) + `"}]}`},
 		"prose value":          {"responses", `{"input":[{"type":"reasoning","encrypted_content":"` + prose + `"}]}`},
 		"other protocol":       {"anthropic", `{"messages":[{"role":"user","encrypted_content":"` + jws + `"}]}`},
 		"array under the key":  {"responses", `{"input":[{"type":"reasoning","encrypted_content":["` + jws + `"]}]}`},
