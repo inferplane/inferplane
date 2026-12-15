@@ -1,6 +1,6 @@
 ---
 translation_source: reference/api.md
-translation_source_sha256: d2736719187368663d4bdb63b6419fb606a0001b0a40014c4c40938caadb3703
+translation_source_sha256: ebc98f1d2b6231f3be098b1b40b4feed56985267b6a1e148c31a285429442613
 ---
 
 # API 구현 {#api}
@@ -8,8 +8,11 @@ translation_source_sha256: d2736719187368663d4bdb63b6419fb606a0001b0a40014c4c409
 `GET`/`PUT /admin/masking`은 전체 관리자에게 로컬 선택 마스킹 설정을 제공합니다.
 GET은 `enabled`, `revision`, `writable`을 반환하고 PUT은 `enabled`와
 `expected_revision`을 받습니다(최대 4 KiB). 인증 누락은 401, 권한 부족은 403,
-오래된 버전은 409, 영속성 미설정은 405, 저장소·감사 장애는 503입니다.
-변경하면 `admin_masking_changed`를 기록합니다. 필수 개인정보 정책은 유지됩니다.
+오래된 버전은 409, 영속성 미설정은 405, 저장 실패 또는 감사 준비 검사 실패는 503입니다.
+PUT은 상태 파일을 저장한 뒤 `admin_masking_changed`를 큐에 넣습니다.
+그 사이에 프로세스가 종료되거나 감사 장애가 발생하면 변경만 저장될 수 있습니다.
+중단 후 재시도하기 전에 같은 게이트웨이에 GET을 보내 버전과 활성화 상태를 확인하세요.
+필수 개인정보 정책은 유지됩니다.
 [선택 마스킹](security.md#administrator-controlled-optional-masking)을 참고하세요.
 
 ### 1. 개요 {#1-overview}

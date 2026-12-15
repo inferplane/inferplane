@@ -4,8 +4,11 @@
 administrators. GET returns `enabled`, `revision` and `writable`; PUT accepts
 `enabled` and `expected_revision` (4 KiB maximum). Missing authentication is 401,
 insufficient role is 403, a stale revision is 409, unconfigured persistence is
-405 and storage/audit unavailability is 503. Successful changes append
-`admin_masking_changed`. Required privacy policies remain binding; see
+405. PUT returns 503 if storage fails or the audit writer reports it is unavailable.
+PUT saves the state file before queuing `admin_masking_changed`. A crash or
+audit failure between those steps can leave a saved change without an event.
+After an interruption, use GET on the same gateway to verify the revision and
+enabled state before retrying. Required privacy policies remain binding. See
 [optional masking](security.md#administrator-controlled-optional-masking).
 
 ### 1. Overview

@@ -99,7 +99,7 @@ func (w *Writer) writeBatch(items []queuedRecord) {
 		if failed > 0 && sink.Required() {
 			flushedAll = false
 			writeFailuresTotal.Add(int64(failed))
-			bufferedRecords.Add(int64(len(lines)))
+			bufferedRecords.Add(int64(failed))
 			for range failed {
 				w.metrics.IncAuditFailure(sink.Name())
 			}

@@ -30,9 +30,13 @@ func TestRequiredSinkFailureCountsRecords(t *testing.T) {
 			m := metrics.New()
 			w.SetMetrics(m)
 			before := WriteFailuresTotal()
+			buffered := BufferedRecords()
 			w.writeBatch(make([]queuedRecord, 3))
 			if got := WriteFailuresTotal() - before; got != tc.want {
 				t.Fatalf("failed writes = %d, want %d", got, tc.want)
+			}
+			if got := BufferedRecords() - buffered; got != tc.want {
+				t.Fatalf("buffered failures = %d, want %d", got, tc.want)
 			}
 			if w.pending != 3 {
 				t.Fatalf("retained records = %d, want 3", w.pending)
