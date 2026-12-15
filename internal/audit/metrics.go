@@ -6,7 +6,7 @@ import "sync/atomic"
 // exposes them is M6 (§6.2). These let M3 tests assert failure/buffer state.
 var (
 	writeFailuresTotal atomic.Int64 // inferplane_audit_write_failures_total
-	bufferedRecords    atomic.Int64 // backs inferplane_audit_buffer_utilization_ratio
+	bufferedRecords    atomic.Int64 // cumulative required-sink failures by record; w.pending tracks retained WAL size
 )
 
 func WriteFailuresTotal() int64 { return writeFailuresTotal.Load() }
